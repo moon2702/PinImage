@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "bindings": {
+    "PasteFromClipboard":   ["Ctrl+V"],
+    "OpenFile":             ["Ctrl+O"],
+    "Screenshot":           ["Print"],
+    "ToggleAllVisibility":  ["Ctrl+H"],
+    "CloseActive":          ["Ctrl+W", "Escape"],
+    "Cancel":               ["Escape"],
+    "IncreaseOpacity":      ["Ctrl+Up"],
+    "DecreaseOpacity":      ["Ctrl+Down"],
+    "ZoomIn":               ["Ctrl+="],
+    "ZoomOut":              ["Ctrl+-"],
+    "NextPin":              ["Ctrl+Tab"],
+    "PrevPin":              ["Ctrl+Shift+Tab"],
+    "ToggleClickThrough":   ["Ctrl+T"]
+  }
+}
