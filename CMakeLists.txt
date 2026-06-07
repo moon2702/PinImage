@@ -55,6 +55,7 @@ add_custom_command(
 # ---- Sources ----
 set(SOURCES
     src/main.cpp
+    src/app/application.cpp
     src/wayland/wayland_backend.cpp
     src/wayland/shm_buffer.cpp
     src/render/qt_renderer.cpp
@@ -70,7 +71,9 @@ set(SOURCES
 )
 
 set(HEADERS
+    src/app/application.h
     src/wayland/wayland_backend.h
+    src/wayland/layer_shell_protocol.h
     src/wayland/shm_buffer.h
     src/render/qt_renderer.h
     src/input/input_handler.h

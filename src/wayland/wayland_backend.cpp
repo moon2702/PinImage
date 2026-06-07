@@ -59,7 +59,7 @@ bool WaylandBackend::init()
     int fd = wl_display_get_fd(display_);
     auto* notifier = new QSocketNotifier(fd, QSocketNotifier::Read, this);
     connect(notifier, &QSocketNotifier::activated, this, [this]() {
-        dispatch();
+        readAndDispatch();
     });
 
     qDebug() << "Wayland connected:" << compositorName_;
@@ -67,12 +67,21 @@ bool WaylandBackend::init()
     return true;
 }
 
+void WaylandBackend::readAndDispatch()
+{
+    // This is the QSocketNotifier path — safe prepare_read + read + dispatch.
+    while (wl_display_prepare_read(display_) != 0) {
+        wl_display_dispatch_pending(display_);
+    }
+    wl_display_read_events(display_);
+    wl_display_dispatch_pending(display_);
+    wl_display_flush(display_);
+}
+
 void WaylandBackend::dispatch()
 {
-    // Non-blocking: dispatch pending events, then flush outgoing requests.
-    if (wl_display_prepare_read(display_) == 0) {
-        wl_display_read_events(display_);
-    }
+    // Lightweight: only dispatch already-pending events.
+    // Safe to call after roundtrip() without prepare_read conflict.
     wl_display_dispatch_pending(display_);
     wl_display_flush(display_);
 }

@@ -9,35 +9,25 @@
 #include <fcntl.h>
 
 // ---------------------------------------------------------------------------
-// Per-offer state
-// ---------------------------------------------------------------------------
-struct OfferState {
-    wl_data_offer* offer = nullptr;
-    QStringList mimeTypes;
-};
-
-static QHash<wl_data_offer*, OfferState> gOffers;
-
-// ---------------------------------------------------------------------------
-// wl_data_offer listener
+// wl_data_offer listener — data is ClipboardManager*
 // ---------------------------------------------------------------------------
 static void offerOffer(void* data, wl_data_offer* offer, const char* type)
 {
-    Q_UNUSED(data)
-    gOffers[offer].mimeTypes.append(QString::fromUtf8(type));
+    auto* mgr = static_cast<ClipboardManager*>(data);
+    mgr->offers_[offer].mimeTypes.append(QString::fromUtf8(type));
     qDebug() << "[clip] offer mime:" << type;
 }
 
 static const wl_data_offer_listener kOfferListener = { .offer = offerOffer };
 
 // ---------------------------------------------------------------------------
-// wl_data_device listener
+// wl_data_device listener — data is ClipboardManager*
 // ---------------------------------------------------------------------------
 static void cdmDataOffer(void* data, wl_data_device*, wl_data_offer* offer)
 {
-    Q_UNUSED(data)
-    gOffers[offer].offer = offer;
-    wl_data_offer_add_listener(offer, &kOfferListener, nullptr);
+    auto* mgr = static_cast<ClipboardManager*>(data);
+    mgr->offers_[offer].offer = offer;
+    wl_data_offer_add_listener(offer, &kOfferListener, data);
 }
 
 static void cdmSelection(void* data, wl_data_device*, wl_data_offer* offer)
@@ -87,9 +77,9 @@ bool ClipboardManager::hasPendingImage() const
 
 void ClipboardManager::receiveOffer(wl_data_offer* offer)
 {
-    if (!gOffers.contains(offer)) return;
+    if (!offers_.contains(offer)) return;
 
-    const auto& mimes = gOffers[offer].mimeTypes;
+    const auto& mimes = offers_[offer].mimeTypes;
     qDebug() << "[clip] selection mimes:" << mimes;
 
     QString chosen;
@@ -188,5 +178,5 @@ void ClipboardManager::debugDump() const
     qDebug() << "[clip] dataDevice:" << (dataDevice_ ? "yes" : "no")
              << "cachedImage:" << (cachedImage_.isNull() ? "null" : "valid")
              << cachedImage_.size()
-             << "tracked offers:" << gOffers.size();
+             << "tracked offers:" << offers_.size();
 }

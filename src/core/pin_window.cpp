@@ -6,25 +6,10 @@
 #include "input/input_handler.h"
 #include "render/qt_renderer.h"
 
-#define namespace shell_namespace
-extern "C" {
-#include "layer-shell-client-protocol.h"
-}
-#undef namespace
+#include "wayland/layer_shell_protocol.h"
 
 // ---------------------------------------------------------------------------
-// Static callback trampolines — one set per PinWindow, routed via wl_proxy data
-// ---------------------------------------------------------------------------
-struct PinWindowCallbacks {
-    PinWindow* self;
-    // We store listeners per-instance.
-    zwlr_layer_surface_v1_listener layerSurface;
-    wl_pointer_listener            pointer;
-    wl_keyboard_listener           keyboard;
-};
-
-// ---------------------------------------------------------------------------
-// Layer surface callbacks
+// Layer surface callbacks (only used listener table)
 // ---------------------------------------------------------------------------
 static void lscConfigure(void* data, zwlr_layer_surface_v1* s,
                          uint32_t serial, uint32_t w, uint32_t h)
@@ -40,55 +25,7 @@ static void lscClosed(void* data, zwlr_layer_surface_v1*)
     pw->close();
 }
 
-// ---------------------------------------------------------------------------
-// Pointer callbacks
-// ---------------------------------------------------------------------------
-static void ptrEnter(void* data, wl_pointer* p, uint32_t s,
-                     wl_surface* surf, wl_fixed_t x, wl_fixed_t y)
-{ static_cast<PinWindow*>(data)->inputHandler().onPointerEnter(p, s, surf, x, y); }
-static void ptrLeave(void* data, wl_pointer* p, uint32_t s, wl_surface* surf)
-{ static_cast<PinWindow*>(data)->inputHandler().onPointerLeave(p, s, surf); }
-static void ptrMotion(void* data, wl_pointer* p, uint32_t t, wl_fixed_t x, wl_fixed_t y)
-{ static_cast<PinWindow*>(data)->inputHandler().onPointerMotion(p, t, x, y); }
-static void ptrButton(void* data, wl_pointer* p, uint32_t s, uint32_t t,
-                      uint32_t btn, uint32_t st)
-{ static_cast<PinWindow*>(data)->inputHandler().onPointerButton(p, s, t, btn, st); }
-static void ptrAxis(void* data, wl_pointer* p, uint32_t t, uint32_t a, wl_fixed_t v)
-{ static_cast<PinWindow*>(data)->inputHandler().onPointerAxis(p, t, a, v); }
-static void ptrFrame(void*, wl_pointer*) {}
-static void ptrAxisSrc(void*, wl_pointer*, uint32_t) {}
-static void ptrAxisStop(void*, wl_pointer*, uint32_t, uint32_t) {}
-static void ptrAxisDisc(void* data, wl_pointer* p, uint32_t a, int32_t d)
-{ static_cast<PinWindow*>(data)->inputHandler().onPointerAxisDiscrete(p, a, d); }
-static void ptrAxisV120(void*, wl_pointer*, uint32_t, int32_t) {}
-static void ptrAxisRelDir(void*, wl_pointer*, uint32_t, uint32_t) {}
-
-// ---------------------------------------------------------------------------
-// Keyboard callbacks
-// ---------------------------------------------------------------------------
-static void kbdKeymap(void*, wl_keyboard*, uint32_t, int32_t, uint32_t) {}
-static void kbdEnter(void*, wl_keyboard*, uint32_t, wl_surface*, wl_array*) {}
-static void kbdLeave(void*, wl_keyboard*, uint32_t, wl_surface*) {}
-static void kbdKey(void* data, wl_keyboard*, uint32_t, uint32_t,
-                   uint32_t key, uint32_t state)
-{
-    if (state == WL_KEYBOARD_KEY_STATE_PRESSED && key == 1 /* ESC */)
-        static_cast<PinWindow*>(data)->close();
-}
-static void kbdModifiers(void* data, wl_keyboard*, uint32_t, uint32_t m,
-                         uint32_t, uint32_t, uint32_t)
-{ static_cast<PinWindow*>(data)->inputHandler().onModifiers(m); }
-static void kbdRepeat(void*, wl_keyboard*, int32_t, int32_t) {}
-
-// ---- Listener tables ----
 static const zwlr_layer_surface_v1_listener kLayerListener = { lscConfigure, lscClosed };
-static const wl_pointer_listener            kPtrListener   = {
-    ptrEnter, ptrLeave, ptrMotion, ptrButton, ptrAxis,
-    ptrFrame, ptrAxisSrc, ptrAxisStop, ptrAxisDisc, ptrAxisV120, ptrAxisRelDir
-};
-static const wl_keyboard_listener           kKbdListener   = {
-    kbdKeymap, kbdEnter, kbdLeave, kbdKey, kbdModifiers, kbdRepeat
-};
 
 // ===================================================================
 // PinWindow
@@ -245,26 +182,6 @@ void PinWindow::commitPosition()
 {
     if (surface_) wl_surface_commit(surface_);
 }
-
-void PinWindow::activate()
-{
-    active_ = true;
-    // Bind pointer + keyboard to this window's handlers.
-    auto& g = backend_.globals();
-    if (!g.seat) return;
-
-    wl_pointer* ptr = wl_seat_get_pointer(g.seat);
-    if (ptr) {
-        // Remove old listener and add new one pointing to this window.
-        wl_pointer_add_listener(ptr, &kPtrListener, this);
-    }
-    wl_keyboard* kbd = wl_seat_get_keyboard(g.seat);
-    if (kbd) {
-        wl_keyboard_add_listener(kbd, &kKbdListener, this);
-    }
-}
-
-void PinWindow::deactivate() { active_ = false; }
 
 void PinWindow::resize(int w, int h)
 {

@@ -5,11 +5,7 @@
 #include <QDebug>
 #include <cstring>
 
-#define namespace shell_namespace
-extern "C" {
-#include "layer-shell-client-protocol.h"
-}
-#undef namespace
+#include "wayland/layer_shell_protocol.h"
 
 // ---------------------------------------------------------------------------
 // Static callbacks

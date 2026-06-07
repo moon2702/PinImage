@@ -9,11 +9,7 @@
 #include "hotkeys/keyboard_grabber.h"
 #include "capture/clipboard_manager.h"
 
-#define namespace shell_namespace
-extern "C" {
-#include "layer-shell-client-protocol.h"
-}
-#undef namespace
+#include "wayland/layer_shell_protocol.h"
 
 // ---------------------------------------------------------------------------
 // Static global pointer/keyboard listeners — installed once by PinManager.
@@ -70,15 +66,15 @@ static void pmKbdEnter(void* data, wl_keyboard*, uint32_t, wl_surface* s, wl_arr
 {
     auto* mgr = static_cast<PinManager*>(data);
     mgr->setActiveWindow(mgr->findBySurface(s));
-    if (mgr->activeWindow() && mgr->grabber_)
-        mgr->grabber_->onPinFocused();
+    if (mgr->activeWindow() && mgr->grabber())
+        mgr->grabber()->onPinFocused();
 }
 static void pmKbdLeave(void* data, wl_keyboard*, uint32_t, wl_surface*)
 {
     auto* mgr = static_cast<PinManager*>(data);
     mgr->setActiveWindow(nullptr);
-    if (mgr->grabber_)
-        mgr->grabber_->onAllPinsBlurred();
+    if (mgr->grabber())
+        mgr->grabber()->onAllPinsBlurred();
 }
 static void pmKbdKey(void* data, wl_keyboard*, uint32_t, uint32_t,
                      uint32_t key, uint32_t state)
@@ -89,7 +85,7 @@ static void pmKbdModifiers(void* data, wl_keyboard*, uint32_t, uint32_t m,
                            uint32_t, uint32_t, uint32_t)
 {
     auto* mgr = static_cast<PinManager*>(data);
-    mgr->modsDepressed_ = m;
+    mgr->setModifiers(m);
     if (auto* pw = mgr->activeWindow())
         pw->inputHandler().onModifiers(m);
 }
@@ -197,8 +193,9 @@ void PinManager::handleKeyboardKey(uint32_t key, uint32_t state)
 {
     if (state != WL_KEYBOARD_KEY_STATE_PRESSED) return;
 
-    bool ctrl = modsDepressed_ & 4;
-    bool alt  = modsDepressed_ & 8;
+    uint32_t mods = modifiers();
+    bool ctrl = mods & 4;
+    bool alt  = mods & 8;
 
     if (ctrl && alt && key == KEY_V) {
         pasteFromClipboard();
@@ -217,11 +214,12 @@ void PinManager::handleKeyboardKey(uint32_t key, uint32_t state)
 
 void PinManager::pasteFromClipboard()
 {
-    if (!clipboard_) {
+    auto* cm = clipboard();
+    if (!cm) {
         qDebug() << "[PinManager] no clipboard manager";
         return;
     }
-    clipboard_->requestImage([this](QImage img) {
+    cm->requestImage([this](QImage img) {
         if (!img.isNull()) {
             createPin(img);
             qDebug() << "[PinManager] pasted from clipboard" << img.size();
@@ -233,11 +231,9 @@ void PinManager::pasteFromClipboard()
 
 void PinManager::debugDumpClipboard()
 {
-    if (clipboard_) {
-        clipboard_->debugDump();
-    } else {
-        qDebug() << "[clip] no clipboard manager";
-    }
+    auto* cm = clipboard();
+    if (cm) cm->debugDump();
+    else qDebug() << "[clip] no clipboard manager";
 }
 
 void PinManager::openFile()

@@ -3,17 +3,18 @@
 extern "C" {
 #include <wayland-client.h>
 }
-// layer-shell uses 'namespace' as a parameter name — rename for C++.
-#define namespace shell_namespace
-extern "C" {
-#include "layer-shell-client-protocol.h"
-}
-#undef namespace
+#include "wayland/layer_shell_protocol.h"
 
 #include <QObject>
 #include <QString>
 #include <functional>
 
+/**
+ * @brief Non-owning collection of core Wayland protocol globals.
+ *
+ * Populated during wl_registry enumeration.  Every pointer is non-owning;
+ * the WaylandBackend that binds them is responsible for destruction.
+ */
 struct WaylandGlobals {
     wl_compositor* compositor = nullptr;
     wl_shm* shm = nullptr;
@@ -23,11 +24,13 @@ struct WaylandGlobals {
 };
 
 /**
- * @brief Manages the Wayland display connection and provides access
- *        to core protocol objects.
+ * @brief Owns the Wayland display connection and all bound protocol globals.
  *
- * Owns the wl_display connection and all bound globals. A single instance
- * is shared across the application lifetime.
+ * A single instance lives for the entire application lifetime.  It installs
+ * a QSocketNotifier on the display fd so that readAndDispatch() is called
+ * automatically by the Qt event loop.
+ *
+ * Thread-safety: all methods must be called from the main (Qt) thread.
  */
 class WaylandBackend : public QObject {
     Q_OBJECT
@@ -35,24 +38,49 @@ public:
     explicit WaylandBackend(QObject* parent = nullptr);
     ~WaylandBackend() override;
 
-    /// Connect to the Wayland compositor and bind all required globals.
-    /// @return false if the connection fails or mandatory globals are missing.
+    /**
+     * @brief Connect to the compositor and bind mandatory globals.
+     * @return false if WAYLAND_DISPLAY is unset, the socket fails, or a
+     *         required global (compositor, shm, layer_shell) is missing.
+     */
     bool init();
 
-    /// Process pending events (non-blocking).
+    /**
+     * @brief Dispatch already-pending events without calling prepare_read.
+     *
+     * Safe to call after roundtrip().  Does NOT read new data from the
+     * socket — only dispatches what has already been buffered.
+     */
     void dispatch();
 
-    /// Block until all pending requests are processed by the compositor.
+    /**
+     * @brief Read new data from the socket and dispatch all events.
+     *
+     * Contains the prepare_read / read_events / dispatch_pending sequence.
+     * Installed as the QSocketNotifier callback.  Must NOT be called while
+     * a synchronous roundtrip() is in progress on the same thread.
+     */
+    void readAndDispatch();
+
+    /**
+     * @brief Block the calling thread until the compositor has processed
+     *        all outstanding requests and sent back every reply / event.
+     *
+     * Uses wl_display_roundtrip internally.  Safe to call during
+     * synchronous initialisation (before the event loop starts).
+     */
     void roundtrip();
 
-    /// @return shared Wayland globals (non-owning pointers).
+    /** @return Shared Wayland protocol globals (non-owning pointers). */
     const WaylandGlobals& globals() const { return globals_; }
 
-    /// Readable name of the compositor.
+    /** @return Human-readable compositor name (e.g. "KWin", "Hyprland"). */
     QString compositorName() const { return compositorName_; }
 
 signals:
+    /** Emitted after init() succeeds and the QSocketNotifier is installed. */
     void connected();
+    /** Emitted when the wl_display connection is torn down. */
     void disconnected();
 
 private:

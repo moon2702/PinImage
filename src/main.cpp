@@ -1,25 +1,14 @@
-#include <QApplication>
-#include <QImage>
-#include <QDebug>
+#include "app/application.h"
 #include <QCommandLineParser>
-#include <QStandardPaths>
-#include <QLockFile>
-#include <unistd.h>
-#include <sys/stat.h>
-#include <fcntl.h>
 #include <cstdlib>
 #include <cstring>
-
-#include "wayland/wayland_backend.h"
-#include "core/pin_manager.h"
-#include "daemon/signal_handler.h"
-#include "tray/tray_manager.h"
-#include "hotkeys/keyboard_grabber.h"
-#include "capture/clipboard_manager.h"
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 // ---- Daemon helpers ----
 
-static bool parseDaemonFlag(int argc, char* argv[])
+static bool hasDaemonFlag(int argc, char* argv[])
 {
     for (int i = 1; i < argc; ++i)
         if (strcmp(argv[i], "--daemon") == 0) return true;
@@ -49,25 +38,10 @@ static void daemonize()
 
 int main(int argc, char* argv[])
 {
-    // Detect --daemon BEFORE QApplication (must fork before Wayland connect).
-    bool daemonMode = parseDaemonFlag(argc, argv);
-    if (daemonMode) daemonize();
+    if (hasDaemonFlag(argc, argv)) daemonize();
 
-    QApplication app(argc, argv);
-    app.setApplicationName("pinimage");
-    app.setApplicationVersion("0.5.0");
-    app.setQuitOnLastWindowClosed(false);
+    PinImageApp app(argc, argv);
 
-    // Single-instance guard.
-    QLockFile lockFile(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation)
-                       + "/pinimage.lock");
-    lockFile.setStaleLockTime(0);
-    if (!lockFile.tryLock(100)) {
-        qCritical() << "Another instance is already running.";
-        return 1;
-    }
-
-    // ---- Parse arguments ----
     QCommandLineParser parser;
     parser.setApplicationDescription("Pin images on top of the Wayland desktop.");
     parser.addHelpOption();
@@ -76,62 +50,7 @@ int main(int argc, char* argv[])
     parser.addPositionalArgument("image", "Image file(s) to pin.", "[image...]");
     parser.process(app);
 
-    // ---- Signal handling (polled, will fire during app.exec) ----
-    SignalHandler sigHandler;
-
-    // ---- Connect to Wayland ----
-    WaylandBackend backend;
-    if (!backend.init()) {
-        qCritical() << "WaylandBackend init failed.";
-        return 1;
-    }
-
-    // ---- PinManager + KeyboardGrabber (global hotkeys) ----
-    PinManager pinMgr(backend);
-    pinMgr.bindInput();
-
-    KeyboardGrabber grabber(backend, pinMgr);
-    if (!grabber.init()) {
-        qWarning() << "KeyboardGrabber init failed — shortcuts only work when a pin has focus.";
-    }
-    pinMgr.grabber_ = &grabber;
-
-    // ---- Clipboard (raw Wayland, our connection) ----
-    ClipboardManager clipMgr(backend);
-    if (!clipMgr.init()) {
-        qWarning() << "Clipboard init failed — paste won't work.";
-    }
-    pinMgr.clipboard_ = &clipMgr;
-
-    // ---- System tray ----
-    TrayManager tray(pinMgr);
-    tray.show();
-
-    // ---- Load initial images ----
-    for (const auto& path : parser.positionalArguments()) {
-        QImage img(path);
-        if (img.isNull()) {
-            qWarning() << "Failed to load:" << path;
-            continue;
-        }
-        pinMgr.createPin(img);
-    }
-
-    qDebug() << "PinImage" << app.applicationVersion()
-             << "started." << pinMgr.count() << "pin(s)."
-             << (daemonMode ? "[daemon]" : "");
-
-    // Set quit handler now that pinMgr exists.
-    sigHandler.onQuit = [&]() {
-        pinMgr.closeAll();
-        QApplication::exit(0);
-    };
-
-    int ret = app.exec();
-
-    // Cleanup (in case event loop exits without signal)
-    pinMgr.closeAll();
-    lockFile.unlock();
-    qDebug() << "PinImage exited.";
-    return ret;
+    if (!app.initWayland()) return 1;
+    app.initPinSystem(parser.positionalArguments());
+    return app.run();
 }
