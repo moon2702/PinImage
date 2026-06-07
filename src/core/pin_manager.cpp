@@ -1,13 +1,13 @@
 #include "core/pin_manager.h"
 
 #include <QDebug>
-#include <QClipboard>
-#include <QGuiApplication>
 #include <QFileDialog>
 #include <QImage>
 #include <linux/input-event-codes.h>
 
 #include "wayland/wayland_backend.h"
+#include "hotkeys/keyboard_grabber.h"
+#include "capture/clipboard_manager.h"
 
 #define namespace shell_namespace
 extern "C" {
@@ -70,11 +70,15 @@ static void pmKbdEnter(void* data, wl_keyboard*, uint32_t, wl_surface* s, wl_arr
 {
     auto* mgr = static_cast<PinManager*>(data);
     mgr->setActiveWindow(mgr->findBySurface(s));
+    if (mgr->activeWindow() && mgr->grabber_)
+        mgr->grabber_->onPinFocused();
 }
 static void pmKbdLeave(void* data, wl_keyboard*, uint32_t, wl_surface*)
 {
     auto* mgr = static_cast<PinManager*>(data);
     mgr->setActiveWindow(nullptr);
+    if (mgr->grabber_)
+        mgr->grabber_->onAllPinsBlurred();
 }
 static void pmKbdKey(void* data, wl_keyboard*, uint32_t, uint32_t,
                      uint32_t key, uint32_t state)
@@ -162,8 +166,11 @@ void PinManager::removePin(PinWindow::ID id)
 void PinManager::toggleAll()
 {
     allVisible_ = !allVisible_;
-    // TODO: implement actual hide/show by destroying/recreating layer surfaces.
     qDebug() << "[PinManager] toggleAll:" << (allVisible_ ? "show" : "hide");
+    for (auto& pw : windows_) {
+        pw->setVisible(allVisible_);
+    }
+    backend_.roundtrip();
 }
 
 void PinManager::closeAll()
@@ -210,13 +217,26 @@ void PinManager::handleKeyboardKey(uint32_t key, uint32_t state)
 
 void PinManager::pasteFromClipboard()
 {
-    QClipboard* cb = QGuiApplication::clipboard();
-    QImage img = cb->image();
-    if (!img.isNull()) {
-        createPin(img);
-        qDebug() << "[PinManager] pasted from clipboard" << img.size();
+    if (!clipboard_) {
+        qDebug() << "[PinManager] no clipboard manager";
+        return;
+    }
+    clipboard_->requestImage([this](QImage img) {
+        if (!img.isNull()) {
+            createPin(img);
+            qDebug() << "[PinManager] pasted from clipboard" << img.size();
+        } else {
+            qDebug() << "[PinManager] no image in clipboard";
+        }
+    });
+}
+
+void PinManager::debugDumpClipboard()
+{
+    if (clipboard_) {
+        clipboard_->debugDump();
     } else {
-        qDebug() << "[PinManager] no image in clipboard";
+        qDebug() << "[clip] no clipboard manager";
     }
 }
 

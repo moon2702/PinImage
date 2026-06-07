@@ -61,6 +61,10 @@ set(SOURCES
     src/input/input_handler.cpp
     src/core/pin_window.cpp
     src/core/pin_manager.cpp
+    src/daemon/signal_handler.cpp
+    src/tray/tray_manager.cpp
+    src/hotkeys/keyboard_grabber.cpp
+    src/capture/clipboard_manager.cpp
     ${PROTOCOL_SOURCE}
     ${XDG_SHELL_SOURCE}
 )
@@ -72,6 +76,10 @@ set(HEADERS
     src/input/input_handler.h
     src/core/pin_window.h
     src/core/pin_manager.h
+    src/daemon/signal_handler.h
+    src/tray/tray_manager.h
+    src/hotkeys/keyboard_grabber.h
+    src/capture/clipboard_manager.h
 )
 
 # ---- Executable ----

@@ -32,7 +32,6 @@ static void lscConfigure(void* data, zwlr_layer_surface_v1* s,
     auto* pw = static_cast<PinWindow*>(data);
     zwlr_layer_surface_v1_ack_configure(s, serial);
     if (w > 0 && h > 0) { pw->resize(w, h); }
-    Q_UNUSED(pw) // debug silent
 }
 
 static void lscClosed(void* data, zwlr_layer_surface_v1*)
@@ -196,6 +195,19 @@ void PinWindow::close()
     buffer_.reset();
     if (layerSurface_) { zwlr_layer_surface_v1_destroy(layerSurface_); layerSurface_ = nullptr; }
     if (surface_)      { wl_surface_destroy(surface_);           surface_      = nullptr; }
+}
+
+void PinWindow::setVisible(bool v)
+{
+    if (visible_ == v || !layerSurface_) return;
+    visible_ = v;
+
+    if (v) {
+        zwlr_layer_surface_v1_set_margin(layerSurface_, posY_, 0, 0, posX_);
+    } else {
+        zwlr_layer_surface_v1_set_margin(layerSurface_, -99999, 0, 0, -99999);
+    }
+    wl_surface_commit(surface_);
 }
 
 void PinWindow::moveTo(int x, int y)

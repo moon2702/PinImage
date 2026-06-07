@@ -32,6 +32,8 @@ public:
     // ---- Lifecycle ----
     bool init();
     void close();
+    void setVisible(bool v);
+    bool isVisible() const { return visible_; }
 
     // ---- Geometry ----
     void moveTo(int x, int y);
@@ -84,5 +86,6 @@ private:
     int    posY_    = 100;
     double scale_   = 1.0;
     double opacity_ = 1.0;
-    bool   active_  = false;
+    bool   active_     = false;
+    bool   visible_    = true;
 };

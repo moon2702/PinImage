@@ -12,6 +12,8 @@ struct wl_pointer;
 struct wl_keyboard;
 class WaylandBackend;
 class ClipboardSource;
+class KeyboardGrabber;
+class ClipboardManager;
 
 /**
  * @brief Owns all PinWindow instances and routes input events.
@@ -54,12 +56,15 @@ public:
     void pasteFromClipboard();
     void openFile();
     void screenshot();
+    void debugDumpClipboard();
 
     // Keyboard event handler (exposed for static callbacks).
     void handleKeyboardKey(uint32_t key, uint32_t state);
 
-    // Modifier state — written by static keyboard callbacks.
+    // Accessed by static callbacks.
     uint32_t modsDepressed_ = 0;
+    KeyboardGrabber* grabber_ = nullptr;
+    ClipboardManager* clipboard_ = nullptr;
 
 private:
     WaylandBackend& backend_;
